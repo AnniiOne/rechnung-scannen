@@ -1,6 +1,6 @@
 // Service Worker: hält die App offline verfügbar. Fängt nur GET-Anfragen der eigenen Seite ab,
 // nie die Übertragung an das Apps Script (anderer Ursprung, POST).
-const VERSION = 'scan-v1';
+const VERSION = 'scan-v2';
 const DATEIEN = [
   './', 'index.html', 'style.css', 'app.js', 'extraktion.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',

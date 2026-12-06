@@ -122,16 +122,62 @@
 
   const STELLER = /(dr\.?\s*(med\.?|dent\.?)?|praxis|zahnarzt|zahnärzt|klinik|kliniken|krankenhaus|klinikum|hospital|apotheke|mvz|medizinisches versorgungszentrum|gemeinschaftspraxis|physio|optik|sanitätshaus|labor|radiologie|verrechnungsstelle|pvs|abrechnungsstelle)/i;
 
+  // Abrechnungs-Dienstleister (schreiben die Rechnung im Auftrag des Arztes)
+  const DIENSTLEISTER = /(\bpvs\b|ihre-pvs|verrechnungsstelle|abrechnungsstelle|abrechnungszentrum|abrechnungsgesellschaft|abrechnungsservice|ärztliche\s+abrechnung|zahnärztliche\s+abrechnung|\bmedas\b|\bunimed\b|health\s*ag|\bbfs\b|dr\.?\s*meindl|\bzab\b|\bdzr\b|\babz\b|factoring|medipay|\bnovitas\b)/i;
+
+  // "im Auftrag von Dr. X", "Rechnung im Namen und für Rechnung von …", "Leistungserbringer: …"
+  const AUFTRAG = /(?:im\s+(?:namen\s+und\s+)?auftrag(?:\s+und\s+im\s+namen)?\s*(?:von|des|der|für)?|im\s+namen\s+(?:und\s+für\s+rechnung\s+)?(?:von|des|der)|für\s+rechnung\s+(?:von|des|der)|leistungserbringer(?:in)?|behandelnde[rs]?\s+(?:arzt|ärztin|zahnarzt|zahnärztin|praxis|therapeut(?:in)?)|liquidation\s+(?:für|von|des|der)|liquidationsberechtigte[rs]?|abrechnung\s+für|ihre\s+behandlung\s+(?:bei|durch)|behandlung\s+durch|behandler(?:in)?)\s*[:,]?\s*(.*)$/i;
+  const ARZTNAME = /\b(?:[Dd][Rr]\.?\s*(?:med\.?\s*)?(?:dent\.?\s*)?(?:univ\.?\s*)?|[Pp]rof\.?\s*|[Pp]raxis\s+|[Zz]ahnarztpraxis\s+|[Gg]emeinschaftspraxis\s+|MVZ\s+)[A-ZÄÖÜ][\wäöüß.\-]+(?:\s+[A-ZÄÖÜ][\wäöüß.\-]+){0,3}/;
+
+  function nameAus(s) {
+    let t = String(s || '').replace(/^(herrn?|frau)\s+/i, '');
+    t = t.split(/,|\s[-–]\s|\s(?:wurden|erbracht|erstellt|für Ihre|vom|am)\s/i)[0];
+    t = saeubern(t).replace(/[.\s]+$/, '');
+    return /[a-zäöüß]{3}/i.test(t) && !DIENSTLEISTER.test(t) && !PATIENT.test(t) ? t : '';
+  }
+
   function rechnungssteller(zeilen) {
     const oben = zeilen.slice(0, 18);
+    let kopf = '';
     for (const z of oben) {
       const t = z.trim();
       if (t.length < 4 || t.length > 80 || PATIENT.test(t)) continue;
       if (/^(frau|herrn?|an)\b/i.test(t)) continue; // Empfängerzeile
-      if (STELLER.test(t)) return { wert: saeubern(t), sicher: false };
+      if (STELLER.test(t) || DIENSTLEISTER.test(t)) { kopf = saeubern(t); break; }
     }
-    const erste = oben.map(z => z.trim()).find(z => z.length >= 4 && /[a-zäöü]{3}/i.test(z) && !PATIENT.test(z));
-    return { wert: erste ? saeubern(erste) : '', sicher: false };
+    if (!kopf) {
+      const erste = oben.map(z => z.trim()).find(z => z.length >= 4 && /[a-zäöü]{3}/i.test(z) && !PATIENT.test(z));
+      kopf = erste ? saeubern(erste) : '';
+    }
+    const dienstleister = zeilen.find(z => DIENSTLEISTER.test(z) && !PATIENT.test(z));
+    const istDienstleister = DIENSTLEISTER.test(kopf) || !!dienstleister;
+
+    // 1. Ausdrücklich genannter Auftraggeber/Leistungserbringer
+    for (let i = 0; i < zeilen.length; i++) {
+      const m = zeilen[i].match(AUFTRAG);
+      if (!m) continue;
+      let name = nameAus(m[1]);
+      if (!name && zeilen[i + 1]) name = nameAus(zeilen[i + 1]);
+      if (name) {
+        return { wert: name, abrechnungsstelle: istDienstleister ? dienstleisterName(kopf, dienstleister) : '', sicher: true };
+      }
+    }
+    // 2. Rechnung kommt von einem Dienstleister → Arztnamen irgendwo sonst suchen
+    if (istDienstleister) {
+      for (const z of zeilen) {
+        if (PATIENT.test(z) || DIENSTLEISTER.test(z) || /^(frau|herrn?|an)\b/i.test(z)) continue;
+        const m = z.match(ARZTNAME);
+        if (m) return { wert: nameAus(m[0]) || saeubern(m[0]), abrechnungsstelle: dienstleisterName(kopf, dienstleister), sicher: false };
+      }
+      return { wert: '', abrechnungsstelle: dienstleisterName(kopf, dienstleister), sicher: false };
+    }
+    return { wert: kopf, abrechnungsstelle: '', sicher: false };
+  }
+
+  function dienstleisterName(kopf, zeile) {
+    const quelle = DIENSTLEISTER.test(kopf) ? kopf : (zeile || '');
+    const m = quelle.match(/(?:privatärztliche\s+)?(?:pvs|verrechnungsstelle|abrechnungs\w+|medas|unimed|bfs|zab|dzr|abz|novitas)[\wäöüß .\-\/]*/i);
+    return saeubern(m ? m[0] : quelle).slice(0, 60);
   }
 
   function saeubern(s) {
@@ -163,6 +209,7 @@
     const em = email(voll);
     return {
       rechnungssteller: st.wert,
+      abrechnungsstelle: st.abrechnungsstelle || '',
       kategorie: kategorie(voll, st.wert),
       rechnungsdatum: rd.wert,
       rechnungsnummer: nr.wert,
@@ -195,6 +242,7 @@
       }
     };
     pruefe('Rechnungssteller', f.rechnungssteller);
+    pruefe('Abrechnung über', f.abrechnungsstelle);
     pruefe('Rechnungsnummer', f.rechnungsnummer);
     pruefe('E-Mail', f.email);
     return hinweise;

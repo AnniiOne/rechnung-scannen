@@ -256,6 +256,7 @@
   function formularFuellen(f) {
     const form = $('#formular');
     form.rechnungssteller.value = f.rechnungssteller || '';
+    form.abrechnungsstelle.value = f.abrechnungsstelle || '';
     form.kategorie.value = f.kategorie || 'Arzt';
     form.rechnungsdatum.value = f.rechnungsdatum || '';
     form.rechnungsnummer.value = f.rechnungsnummer || '';
@@ -275,6 +276,7 @@
     const betrag = Number(String(form.betrag.value).replace(/\s|€/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'));
     return {
       rechnungssteller: form.rechnungssteller.value.trim(),
+      abrechnungsstelle: form.abrechnungsstelle.value.trim(),
       kategorie: form.kategorie.value,
       rechnungsdatum: form.rechnungsdatum.value,
       rechnungsnummer: form.rechnungsnummer.value.trim(),
@@ -347,9 +349,10 @@
     d.text('Datenblatt Arztrechnung', 20, 25);
     d.setFont('helvetica', 'normal'); d.setFontSize(9);
     d.text('Nur Randdaten fuer Abrechnung und Register - ohne Diagnosen, Befunde, Medikamente.', 20, 32);
-    d.text('Das Original bleibt auf dem Handy und wird bei Beihilfe/Krankenversicherung eingereicht.', 20, 37);
+    d.text('Das Original wird separat aufbewahrt und bei Beihilfe/Krankenversicherung eingereicht.', 20, 37);
     const zeilen = [
       ['Rechnungssteller', f.rechnungssteller],
+      ['Abrechnung ueber', f.abrechnungsstelle || '-'],
       ['Kategorie', f.kategorie],
       ['Rechnungsdatum', deDatum(f.rechnungsdatum)],
       ['Rechnungsnummer', f.rechnungsnummer || '-'],
@@ -381,7 +384,7 @@
   function datenblattJson() {
     const f = state.felder;
     return {
-      v: 1, scanId: state.scanId, rechnungssteller: f.rechnungssteller, kategorie: f.kategorie,
+      v: 1, scanId: state.scanId, rechnungssteller: f.rechnungssteller, abrechnungsstelle: f.abrechnungsstelle, kategorie: f.kategorie,
       rechnungsdatum: f.rechnungsdatum, rechnungsnummer: f.rechnungsnummer, betrag: f.betrag,
       zahlungsziel: f.zahlungsziel, zielGeschaetzt: f.zielGeschaetzt, email: f.email,
       seiten: state.seiten.length, originaldatei: dateiname('Arztrechnung'),
