@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1f6e67">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Rechnung scannen</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="kopf">
+    <h1>Rechnung scannen</h1>
+    <button id="btnEinstellungen" class="icon-btn" aria-label="Einstellungen">⚙</button>
+  </header>
+
+  <nav class="schritte" aria-label="Schritte">
+    <span data-schritt="1" class="aktiv">1 Seiten</span>
+    <span data-schritt="2">2 Daten</span>
+    <span data-schritt="3">3 Speichern</span>
+  </nav>
+
+  <main>
+    <!-- Schritt 1: Seiten -->
+    <section id="schritt1" class="schritt">
+      <p class="hinweis">Fotografiere jede Seite der Rechnung, flach und gut beleuchtet. Alles bleibt auf diesem Handy.</p>
+      <div class="knopfreihe">
+        <label class="btn primaer">📷 Seite fotografieren
+          <input id="inKamera" type="file" accept="image/*" capture="environment" hidden>
+        </label>
+        <label class="btn">🖼 Aus Galerie
+          <input id="inGalerie" type="file" accept="image/*" multiple hidden>
+        </label>
+      </div>
+      <label class="schalter"><input id="chkFilter" type="checkbox" checked> Dokument-Filter (hell, scharf, Graustufen)</label>
+      <ol id="seitenListe" class="seiten"></ol>
+      <p id="keineSeiten" class="leer">Noch keine Seite.</p>
+      <button id="btnWeiter1" class="btn primaer breit" disabled>Weiter: Text erkennen</button>
+    </section>
+
+    <!-- Schritt 2: Daten prüfen -->
+    <section id="schritt2" class="schritt" hidden>
+      <div id="ocrStatus" class="status">
+        <div class="balken"><div id="ocrBalken"></div></div>
+        <p id="ocrText">Texterkennung wird vorbereitet …</p>
+      </div>
+      <form id="formular" hidden autocomplete="off">
+        <p class="hinweis">Bitte prüfen und korrigieren. Nur diese Randdaten verlassen das Handy – keine Diagnosen, Befunde oder Medikamente.</p>
+        <label>Rechnungssteller<input name="rechnungssteller" required maxlength="80"></label>
+        <label>Kategorie
+          <select name="kategorie">
+            <option>Arzt</option><option>Zahnarzt</option><option>Krankenhaus</option>
+            <option>Apotheke / Rezept</option><option>Therapie</option>
+            <option>Hilfsmittel / Brille</option><option>Sonstiges</option>
+          </select>
+        </label>
+        <div class="zwei">
+          <label>Rechnungsdatum<input name="rechnungsdatum" type="date" required></label>
+          <label>Betrag (€)<input name="betrag" inputmode="decimal" required placeholder="0,00"></label>
+        </div>
+        <label>Rechnungsnummer<input name="rechnungsnummer" maxlength="40"></label>
+        <div class="zwei">
+          <label>Zahlungsziel<input name="zahlungsziel" type="date"></label>
+          <label class="schalter unten"><input name="zielGeschaetzt" type="checkbox"> geschätzt</label>
+        </div>
+        <label>E-Mail Rechnungssteller<input name="email" type="email" maxlength="80" placeholder="falls auf der Rechnung"></label>
+        <div id="warnungen" class="warnung" hidden></div>
+        <div class="knopfreihe">
+          <button type="button" id="btnZurueck2" class="btn">Zurück</button>
+          <button type="submit" class="btn primaer">Weiter: Speichern</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Schritt 3: Speichern -->
+    <section id="schritt3" class="schritt" hidden>
+      <div class="karte">
+        <h2>Original-PDF</h2>
+        <p class="klein">Für Beihilfe und Krankenversicherung. Bleibt auf dem Handy – wird nicht hochgeladen.</p>
+        <p id="origInfo" class="klein mono"></p>
+        <button id="btnOriginal" class="btn primaer breit">⬇ Original teilen / speichern</button>
+      </div>
+      <div class="karte">
+        <h2>Datenblatt → Google Drive</h2>
+        <p class="klein">Nur Randdaten (Rechnungssteller, Nummer, Datum, Betrag, Zahlungsziel, E-Mail, Kategorie). Landet in <b>Finanzen/00_Eingang</b>; Claude trägt es in Notion ein.</p>
+        <p id="blattInfo" class="klein mono"></p>
+        <button id="btnDrive" class="btn primaer breit">☁ Datenblatt an Drive senden</button>
+        <button id="btnBlattAnsehen" class="btn breit">Datenblatt ansehen</button>
+      </div>
+      <p id="speicherStatus" class="status-text" role="status"></p>
+      <div class="knopfreihe">
+        <button id="btnZurueck3" class="btn">Zurück</button>
+        <button id="btnNeu" class="btn">Neue Rechnung</button>
+      </div>
+    </section>
+  </main>
+
+  <p id="warteschlange" class="fuss" hidden></p>
+
+  <!-- Zuschneiden -->
+  <dialog id="dlgZuschnitt" class="vollbild">
+    <div class="zuschnitt-kopf">
+      <button id="zsAbbrechen" class="btn">Abbrechen</button>
+      <button id="zsDrehen" class="btn">↻ Drehen</button>
+      <button id="zsReset" class="btn">Ganz</button>
+      <button id="zsOk" class="btn primaer">Übernehmen</button>
+    </div>
+    <canvas id="zsCanvas"></canvas>
+    <p class="klein mitte">Ecken ziehen, um den Rand abzuschneiden.</p>
+  </dialog>
+
+  <!-- Einstellungen -->
+  <dialog id="dlgEinstellungen">
+    <form method="dialog" id="formEinst">
+      <h2>Verbindung zu Drive</h2>
+      <p class="klein">Web-App-URL und Schlüssel von „Finanz-Scan“ (aus dem Passwortmanager). Wird nur auf diesem Gerät gespeichert.</p>
+      <label>Web-App-URL<input name="url" type="url" placeholder="https://script.google.com/macros/s/…/exec"></label>
+      <label>Schlüssel<input name="token" type="password" autocomplete="off"></label>
+      <p id="einstStatus" class="klein"></p>
+      <div class="knopfreihe">
+        <button type="button" id="btnTest" class="btn">Verbindung testen</button>
+        <button value="ok" class="btn primaer">Speichern</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="vendor/jspdf.umd.min.js"></script>
+  <script src="vendor/tesseract.min.js"></script>
+  <script src="extraktion.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
