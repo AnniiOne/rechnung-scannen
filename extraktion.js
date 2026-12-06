@@ -133,6 +133,8 @@
     let t = String(s || '').replace(/^(herrn?|frau)\s+/i, '');
     t = t.split(/,|\s[-–]\s|\s(?:wurden|erbracht|erstellt|für Ihre|vom|am)\s/i)[0];
     t = saeubern(t).replace(/[.\s]+$/, '');
+    // Lesefehler-Reste vorne weg ("FE Eugen Muster" → "Eugen Muster"), Titel wie Dr./Prof. bleiben
+    t = t.replace(/^(?:(?![Dd]r\b|[Pp]rof\b)[A-ZÄÖÜ]{1,2}\.?\s+)+(?=[A-ZÄÖÜ][a-zäöüß])/, '');
     return /[a-zäöüß]{3}/i.test(t) && !DIENSTLEISTER.test(t) && !PATIENT.test(t) ? t : '';
   }
 
@@ -177,7 +179,8 @@
   function dienstleisterName(kopf, zeile) {
     const quelle = DIENSTLEISTER.test(kopf) ? kopf : (zeile || '');
     const m = quelle.match(/(?:privatärztliche\s+)?(?:pvs|verrechnungsstelle|abrechnungs\w+|medas|unimed|bfs|zab|dzr|abz|novitas)[\wäöüß .\-\/]*/i);
-    return saeubern(m ? m[0] : quelle).slice(0, 60);
+    // einzelne Buchstaben am Ende sind meist Lesefehler ("PVS rhein A" → "PVS rhein")
+    return saeubern(m ? m[0] : quelle).replace(/(\s+[A-Za-zÄÖÜäöü]\.?)+$/, '').slice(0, 60);
   }
 
   function saeubern(s) {
